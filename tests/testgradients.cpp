@@ -7,7 +7,7 @@
 #include "linear.hpp"
 #include <cmath>
 #include <algorithm> 
-
+#include "embedding.hpp"
 void fill_random(std::vector<float>& v, std::mt19937& rng,float low = -1.0f, float high = 1.0f){
     std::uniform_real_distribution<float> fill(low, high);
     for (float& f:v){
@@ -84,10 +84,27 @@ void test_layer_norm(std::mt19937& rng,int N=4, int D =10){
     check_grad("LayerNorm::dgamma", LN.gamma, LN.dgamma, loss_fn);
     check_grad("LayerNorm::dbeta", LN.beta, LN.dbeta, loss_fn);
 }
+void test_embedding(std::mt19937& rng,int V = 4, int C = 6,int  N = 5){
+    std::vector <float> Y(N*C), dY(N*C);
+    fill_random(dY,rng);
+    std::uniform_int_distribution<int> tok_dist(0, V - 1);
+    std::vector<int> tokens(N);
+    for (int& t : tokens) {
+        t = tok_dist(rng);
+    }
+    Embedding emb(V, C);
+    emb.zero_grad();
+    emb.forward(tokens.data(), Y.data(), N);
+    emb.backward(tokens.data(), dY.data(), N);
+    auto loss_fn =[&tokens,&emb,&Y,&N,&dY](){ emb.forward(tokens.data(), Y.data(), N);return dot(dY,Y);};
+    check_grad("Embedding::dE", emb.E, emb.dE, loss_fn);
+
+}
 int main() {
     std::mt19937 rng(42);
     test_gelu(rng);
     test_linear(rng);
     test_layer_norm(rng);
+    test_embedding(rng);
 }
     

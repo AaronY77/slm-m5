@@ -8,12 +8,17 @@
 #include <cmath>
 #include <algorithm> 
 #include "embedding.hpp"
+#include "softmaxCE.hpp"
 void fill_random(std::vector<float>& v, std::mt19937& rng,float low = -1.0f, float high = 1.0f){
     std::uniform_real_distribution<float> fill(low, high);
     for (float& f:v){
         f=fill(rng);
     }
 }
+void fill_random(std::vector<int>& v, std::mt19937& rng,int low = -1.0, int high = 1.0){
+   std::uniform_int_distribution<int> fill(low, high);
+    for (int& x : v) x = fill(rng);
+} 
 float dot(const std::vector<float>& a, const std::vector<float>& b){
     assert (a.size() == b.size());
     float loss = 0;
@@ -23,7 +28,7 @@ float dot(const std::vector<float>& a, const std::vector<float>& b){
     return loss;
 }
 template <typename LossFn>
-void check_grad(const char* name, std::vector<float>& param, const std::vector<float>& analytical, LossFn loss_fn, float h = 1e-2f,float tol = 1e-2f){
+void check_grad(const char* name, std::vector<float>& param, const std::vector<float>& analytical, LossFn loss_fn, float floor = 1e-1f,float h = 1e-2f,float tol = 1e-2f){
     assert(param.size() == analytical.size()); float max_error = 0.0f;
     for(int i =0;i<param.size();i++){
         float orig = param[i];
@@ -33,7 +38,7 @@ void check_grad(const char* name, std::vector<float>& param, const std::vector<f
         float down= loss_fn();
         param[i]=orig;
         float numerical = (up-down)/(2*h);
-        float denom = std::max({1e-1f, std::abs(analytical[i]), std::abs(numerical)});
+        float denom = std::max({floor, std::abs(analytical[i]), std::abs(numerical)});
         float err = std::abs(analytical[i] - numerical) / denom;
         max_error = std::max(max_error, err);
     }
@@ -69,7 +74,6 @@ void test_linear(std::mt19937& rng,int N=4, int in_features = 5 , int out_featur
     check_grad("Linear::db", lin.B, lin.dB, loss_fn);
 
 }
-
 void test_layer_norm(std::mt19937& rng,int N=4, int D =10){
     std::vector <float> X(N*D),dX(N*D), Y(N*D), dY(N*D);
     fill_random(X,rng);fill_random(dY,rng);
@@ -100,11 +104,22 @@ void test_embedding(std::mt19937& rng,int V = 4, int C = 6,int  N = 5){
     check_grad("Embedding::dE", emb.E, emb.dE, loss_fn);
 
 }
+void test_softmaxCE(std::mt19937& rng, int V = 7, int N = 4){
+    softmaxCE SMCE(V);
+    std::vector <float> logits(N*V); std::vector <int> targets(N);
+    fill_random(logits,rng,-3.0f,3.0f);fill_random(targets,rng,0,V-1);
+    std::vector <float> copy  = logits;
+    SMCE.forward_backward(copy.data(),targets.data(),N,true);
+    auto loss_fn =[&](){return SMCE.forward_backward(logits.data(),targets.data(),N,false);};
+    check_grad("SoftmaxCE:dz", logits,copy,loss_fn,1e-2f);
+
+}
 int main() {
     std::mt19937 rng(42);
     test_gelu(rng);
     test_linear(rng);
     test_layer_norm(rng);
     test_embedding(rng);
+    test_softmaxCE(rng);
 }
     
